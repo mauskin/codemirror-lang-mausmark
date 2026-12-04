@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mausmark · Editor replay</title>
+<style>
+  body { max-width: 52rem; margin: 3rem auto; padding: 0 1rem; font: 16px/1.5 system-ui, sans-serif; color: #202830; }
+  h1 { margin-bottom: 0; }
+  button, select { font: inherit; }
+  #editor { border: 1px solid #a2acb5; border-radius: 4px; margin: 1rem 0; }
+  .cm-content { min-height: 7em; }
+  .cm-editor { max-height: 19rem; }
+  #panes .host { border: 1px solid #a2acb5; border-radius: 4px; }
+  #panes .cm-editor { height: 19rem; }
+  .cm-scroller { overflow: auto; }
+  .replay-strong { font-weight: bold; }
+  .replay-heading { font-weight: bold; color: #20476b; }
+  .replay-emphasis { font-style: italic; color: #783c0e; }
+  .replay-mark { color: #616878; }
+  pre { white-space: pre-wrap; }
+</style>
+<main>
+  <h1>Editor replay</h1>
+  <a href="?play">Open the live editor</a>
+  · <a href="?navigate">Large-note navigation comparison</a>
+  <p>Replay one edit in a fully parsed document. Each parser gets a fresh view.</p>
+  <label>Replay <select id="fixture" disabled>
+    <option value="">Emoji · edit emphasis</option>
+    <option value="note1">Generated 1 MB note · edit heading</option>
+    <option value="note5">Generated 4 MB note · edit heading</option>
+    <option value="note1:paragraph">Generated 1 MB note · middle paragraph</option>
+    <option value="note5:paragraph">Generated 4 MB note · middle paragraph</option>
+    <option value="newline">Insert newline after heading</option>
+    <option value="fence">Remove closing fence backtick</option>
+  </select></label>
+  <label>Inspect with <select id="parser" disabled></select></label>
+  <div id="editor"></div>
+  <button id="run" disabled>Run comparison</button>
+  <button id="scale" disabled>Compare splice scaling</button>
+  <button id="trees" disabled>Compare full tree production</button>
+  <pre id="result" role="status">Initializing parsers…</pre>
+</main>
+<script type="module" src="./app.js"></script>
+</html>

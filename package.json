@@ -1,0 +1,42 @@
+{
+  "name": "codemirror-lang-mausmark",
+  "version": "0.1.0",
+  "description": "Mausmark Markdown language support for CodeMirror 6",
+  "keywords": ["codemirror", "markdown", "commonmark", "mausmark", "wasm", "editor"],
+  "author": "Kirill Myshkin",
+  "license": "MIT",
+  "homepage": "https://github.com/mauskin/codemirror-lang-mausmark#readme",
+  "repository": {"type": "git", "url": "git+https://github.com/mauskin/codemirror-lang-mausmark.git"},
+  "bugs": {"url": "https://github.com/mauskin/codemirror-lang-mausmark/issues"},
+  "publishConfig": {"access": "public"},
+  "exports": {".": {"types": "./index.d.ts", "import": "./index.js"}},
+  "files": ["index.js", "index.d.ts", "compact.js", "reuse.js"],
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "bench:editor": "node bench/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:corpus": "node test/commonmark-corpus.mjs"
+  },
+  "peerDependencies": {
+    "@codemirror/language": "^6.3.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@lezer/common": "^1.2.1",
+    "@lezer/highlight": "^1.0.0",
+    "mausmark": "0.7.1"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/common": "^1.5.7",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "esbuild": "^0.28.2",
+    "mausmark": "0.7.1"
+  }
+}
