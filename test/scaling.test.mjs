@@ -7,7 +7,7 @@ import {createCompactAdapter} from '../compact.js';
 import {createReuseAdapter, reuseTransactions} from '../reuse.js';
 
 const engine = await createParser();
-const fresh = createCompactAdapter(engine, () => {});
+const fresh = createCompactAdapter(engine);
 const target = 'A distinctive paragraph with several words inside.';
 
 function nodes(tree) {
@@ -21,7 +21,7 @@ function run(count, index, balance) {
   blocks[index] = target;
   const doc = blocks.join('\n\n');
   const samples = [];
-  const parser = createReuseAdapter(engine, sample => samples.push(sample), {balance});
+  const parser = createReuseAdapter(engine, {balance, record: sample => samples.push(sample)});
   const language = new Language(defineLanguageFacet(), parser);
   let state = EditorState.create({doc, extensions: [reuseTransactions, language]});
   assert.deepEqual(nodes(syntaxTree(state)), nodes(fresh.parse(doc)));

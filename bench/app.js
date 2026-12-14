@@ -12,6 +12,7 @@ import {measureProduction} from './production.js';
 import {createBorrowedEngine} from './borrowed.js';
 import {playground} from './play.js';
 import {navigationDemo} from './navigation.js';
+import {checkTree} from './demo.js';
 
 const small = '# Replay\n\nBefore 🙂 *word* after.';
 const fenced = '# Replay\n\n```\nplain text\n```';
@@ -141,14 +142,7 @@ async function verify(name) {
 function checkParity(name, baseline, candidate) {
   for (let i = 0; i < baseline.length; i++) {
     const when = i ? 'after edit' : 'at open';
-    const a = baseline[i].tree.cursor(), b = candidate[i].tree.cursor();
-    for (;;) {
-      if (a.name !== b.name || a.from !== b.from || a.to !== b.to)
-        throw new Error(`Tree mismatch ${when}: Lezer ${a.name}[${a.from},${a.to}); ${name} ${b.name}[${b.from},${b.to}).`);
-      const next = a.next();
-      if (next !== b.next()) throw new Error(`Tree length mismatch ${when}.`);
-      if (!next) break;
-    }
+    checkTree(baseline[i].tree, candidate[i].tree, name, when);
     if (JSON.stringify(baseline[i].ranges) !== JSON.stringify(candidate[i].ranges))
       throw new Error(`Highlight mismatch ${when}.\nLezer: ${JSON.stringify(baseline[i].ranges)}\nMausmark: ${JSON.stringify(candidate[i].ranges)}`);
   }
@@ -301,8 +295,8 @@ async function initialize() {
   languages.Lezer = new Language(data, markdown);
   const record = sample => phases?.push(sample);
   languages.Mausmark = new Language(data, createMausmarkAdapter(engine, record));
-  languages.Compact = new Language(data, createCompactAdapter(engine, record));
-  languages.Reuse = [reuseTransactions, new Language(data, createReuseAdapter(engine, record))];
+  languages.Compact = new Language(data, createCompactAdapter(engine, {record}));
+  languages.Reuse = [reuseTransactions, new Language(data, createReuseAdapter(engine, {record}))];
   select.replaceChildren(...Object.keys(languages).map(name => new Option(name, name)));
   mount(select.value);
   output.textContent = 'Ready. Replay inserts “X” into “word”.';

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import {Compartment, EditorState} from '@codemirror/state';
 import {foldable, syntaxTree} from '@codemirror/language';
 import {htmlLanguage} from '@codemirror/lang-html';
@@ -8,6 +9,12 @@ import {createParser, Dialect} from 'mausmark';
 import {deleteMarkupBackward, insertNewlineContinueMarkup, mausmark} from 'codemirror-lang-mausmark';
 
 const parser = await createParser();
+
+test('published runtime excludes benchmark counters, callbacks and parameters', async () => {
+  const runtime = await readFile(new URL(import.meta.resolve('codemirror-lang-mausmark')), 'utf8');
+  const diagnostics = /\b(?:bench|metrics|record|report|compactSample|bytesReparsed|unitsConverted|scannedEntries|copiedEntries|shiftedEntries)\b/;
+  assert.equal(runtime.match(diagnostics)?.[0], undefined);
+});
 
 test('public extension supports section folds and Markdown editing commands', () => {
   const doc = '# First\n\n> - one\n\n# Second';

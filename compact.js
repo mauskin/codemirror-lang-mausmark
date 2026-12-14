@@ -87,18 +87,24 @@ export function byteOffsets(source) {
     }
     return value - (boundary ? deltas[boundary - 1] : 0);
   };
-  // Keep the converter's scan totals with the offset function so callers can
-  // report the work for this exact source without re-encoding it.
-  offset.bytes = byte;
-  offset.units = source.length;
+  bench: {
+    offset.bytes = byte;
+    offset.units = source.length;
+  }
   return offset;
 }
 
-export function makeTree(source, doc, metrics, parseLabel) {
+export function makeTree(source, doc, options) {
   const fail = reason => { throw new Error(`Mausmark adapter: unsupported ${reason}`); };
   const offset = byteOffsets(source);
-  metrics.bytesReparsed = offset.bytes;
-  metrics.unitsConverted = offset.units;
+  const parseLabel = options?.parseLabel;
+  let incomplete = false;
+  bench: {
+    var metrics = {bytesReparsed: offset.bytes, unitsConverted: offset.units};
+    var missing = (block, from, to) => {
+      (metrics.unmapped ??= []).push({type: doc.type(block), from, to});
+    };
+  }
   const firstChild = (index, end) => {
     let child = index + 1;
     while (child < end) {
@@ -264,7 +270,10 @@ export function makeTree(source, doc, metrics, parseLabel) {
             emit(node.name, shift + node.from, shift + node.to, buffer.length - base + 4);
           };
           for (let node = paragraph.firstChild; node; node = node.nextSibling) append(node);
-        } else missing(index, labelStart, labelEnd);
+        } else {
+          incomplete = true;
+          bench: missing(index, labelStart, labelEnd);
+        }
         cursor = labelEnd;
       }
       if (!mark(']')) return false;
@@ -373,9 +382,6 @@ export function makeTree(source, doc, metrics, parseLabel) {
     if (source.startsWith('<?', from)) return block ? 'ProcessingInstructionBlock' : 'ProcessingInstruction';
     return block ? 'HTMLBlock' : 'HTMLTag';
   }
-  const missing = (block, from, to) => {
-    (metrics.unmapped ??= []).push({type: doc.type(block), from, to});
-  };
   function writeTable(block, blockEnd, from, endPos) {
     const tableBase = buffer.length;
     for (let row = block + 1; row < blockEnd;) {
@@ -396,7 +402,8 @@ export function makeTree(source, doc, metrics, parseLabel) {
         }
         if (cursor !== to) {
           buffer.length = base;
-          missing(cell, start, to);
+          incomplete = true;
+          bench: missing(cell, start, to);
         }
         if (to > start) emit('TableCell', start, to, buffer.length - base + 4);
         let pos = to;
@@ -452,7 +459,8 @@ export function makeTree(source, doc, metrics, parseLabel) {
       }
       if (!mapped) {
         buffer.length = base;
-        missing(block, from, to);
+        incomplete = true;
+        bench: missing(block, from, to);
       }
       emit('LinkReference', from, to, buffer.length - base + 4);
       return;
@@ -473,7 +481,11 @@ export function makeTree(source, doc, metrics, parseLabel) {
       let pos = from;
       if (type === NodeType.LIST_ITEM) {
         const mark = /^(?:[-+*]|\d{1,9}[.)])/.exec(source.slice(from, from + 10));
-        if (!mark) { missing(block, from, to); return; }
+        if (!mark) {
+          incomplete = true;
+          bench: missing(block, from, to);
+          return;
+        }
         emit('ListMark', pos, pos + mark[0].length);
         pos += mark[0].length;
       }
@@ -531,7 +543,10 @@ export function makeTree(source, doc, metrics, parseLabel) {
         if (first >= 0) {
           emit('CodeText', runStart, runEnd);
           emit('CodeBlock', first, to, buffer.length - blockStart + 4);
-        } else missing(block, from, to);
+        } else {
+          incomplete = true;
+          bench: missing(block, from, to);
+        }
         return;
       }
       emit('CodeMark', from, openEnd);
@@ -635,7 +650,8 @@ export function makeTree(source, doc, metrics, parseLabel) {
     if (cursor !== to && (cursor > to || /[^ \t]/.test(source.slice(cursor, to)))) supported = false;
     if (!supported) {
       buffer.length = blockStart;
-      missing(block, from, to);
+      incomplete = true;
+      bench: missing(block, from, to);
     }
     if (heading || type === NodeType.PARAGRAPH) {
       const name = heading ? `${atx ? 'ATX' : 'Setext'}Heading${level}` : 'Paragraph';
@@ -649,13 +665,25 @@ export function makeTree(source, doc, metrics, parseLabel) {
       if (from < previousEnd || end > source.length || from >= end) fail('block layout');
       writeBlock(block, blockEnd, from, end, 0);
       previousEnd = end;
-    } else missing(block, previousEnd, previousEnd);
+    } else {
+      incomplete = true;
+      bench: missing(block, previousEnd, previousEnd);
+    }
     block = blockEnd;
   }
-  return Tree.build({buffer, nodeSet, topID: types.Document.id, length: source.length});
+  // Nested image labels need a complete tree; the outer document can omit unsupported nodes.
+  if (!options && incomplete) return null;
+  const tree = Tree.build({buffer, nodeSet, topID: types.Document.id, length: source.length});
+  bench: options?.record?.(metrics);
+  return tree;
 }
 
-export function createCompactAdapter(engine, record, mode = Dialect.COMMONMARK) {
+export function createCompactAdapter(engine, options = {}) {
+  const {dialect: mode = Dialect.COMMONMARK} = options;
+  const treeOptions = {
+    parseLabel(label) { return makeTree(label, engine.parse(label, mode)); }
+  };
+  bench: treeOptions.record = options.record;
   return new class extends Parser {
     createParse(input, fragments, ranges) {
       if (ranges.length !== 1 || ranges[0].from !== 0 || ranges[0].to !== input.length) {
@@ -671,13 +699,8 @@ export function createCompactAdapter(engine, record, mode = Dialect.COMMONMARK) 
         },
         advance() {
           const source = input.read(0, input.length);
-          const metrics = {};
-          const tree = makeTree(source, engine.parse(source, mode), metrics, label => {
-            const inner = {}, tree = makeTree(label, engine.parse(label, mode), inner);
-            return inner.unmapped ? null : tree;
-          });
+          const tree = makeTree(source, engine.parse(source, mode), treeOptions);
           parsedPos = input.length;
-          record?.(metrics);
           return tree;
         }
       };

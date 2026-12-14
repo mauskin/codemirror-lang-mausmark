@@ -8,7 +8,7 @@ import {createCompactAdapter} from '../compact.js';
 import {createReuseAdapter, reuseTransactions} from '../reuse.js';
 
 const engine = await createParser();
-const compact = createCompactAdapter(engine, () => {});
+const compact = createCompactAdapter(engine);
 const prefix = '# Verse 🙂\n\nRoses are red.\n\nViolets are blue.\n\n';
 const suffix = '\n\nAfter *emphasis* and **strong**.\n\n---';
 
@@ -37,7 +37,7 @@ test('container markers, multiline fields and flattened image labels retain sour
   const counted = createCompactAdapter({parse(source, mode) {
     calls.push(source);
     return engine.parse(source, mode);
-  }}, () => {});
+  }});
   counted.parse('![plain](url) and ![a *b*](url)');
   assert.deepEqual(calls, ['![plain](url) and ![a *b*](url)', 'x a *b*']);
 });
@@ -56,7 +56,7 @@ test('code spans, hard breaks and HTML keep exact ranges alongside other inline 
     '> 🙂 <!-- first\n> second --> <i\n> title="x"> *tail*',
     '<!-- block -->\n\n<?pi?>\n\n<div>\ncontent\n</div>\n\n# After'];
   let sample;
-  const parser = createCompactAdapter(engine, s => { sample = s; });
+  const parser = createCompactAdapter(engine, {record(s) { sample = s; }});
   const reference = markdown.configure(Table);
   for (const text of examples) {
     assert.deepEqual(nodes(parser.parse(text)), nodes(reference.parse(text)), text);
@@ -72,7 +72,7 @@ test('pipe tables keep exact ranges and folding through separator edits in both 
     const prose = text => nodes(markdown.parse(text)).filter(([name]) =>
       mode === Dialect.COMMONMARK || name !== 'Escape');
     let sample;
-    const parser = createCompactAdapter(engine, s => { sample = s; }, mode);
+    const parser = createCompactAdapter(engine, {dialect: mode, record(s) { sample = s; }});
     let state = EditorState.create({doc: source, extensions: new Language(defineLanguageFacet(), parser)});
     const check = () => {
       assert.deepEqual(nodes(syntaxTree(state)), nodes(reference.parse(state.doc.toString())));
@@ -90,7 +90,7 @@ test('pipe tables keep exact ranges and folding through separator edits in both 
     assert.deepEqual(nodes(syntaxTree(state)), prose(state.doc.toString()));
     state = state.update({changes: {from: rule.from, to: state.doc.line(2).to, insert: rule.text}}).state;
     check();
-    const disabled = createCompactAdapter(engine, () => {}, mode | ParseMode.NO_TABLE);
+    const disabled = createCompactAdapter(engine, {dialect: mode | ParseMode.NO_TABLE});
     assert.deepEqual(nodes(disabled.parse(source)), prose(source));
   }
 });
@@ -100,7 +100,7 @@ test('compact traversal preserves nested ranges and checks entities within each 
   assert.deepEqual(nodes(compact.parse(source)), nodes(markdown.parse(source)));
   let sample;
   const text = source + ' &amp; \\&amp; &#123; &#xAc;\n\n# After';
-  const tree = createCompactAdapter(engine, s => { sample = s; }).parse(text);
+  const tree = createCompactAdapter(engine, {record(s) { sample = s; }}).parse(text);
   assert.equal(sample.unmapped, undefined);
   assert.deepEqual(nodes(tree), nodes(markdown.parse(text)));
   assert.equal(tree.topNode.lastChild.name, 'ATXHeading1');
@@ -111,7 +111,7 @@ test('reference definitions and indented code blocks map native fields and text 
     '    abc\n\n    ef\n', '    a\n  \n    b', '\tx\n\ty', '    ```\n    ```',
     '# 🙂\n\n    code\n\nFollowing *paragraph*.'];
   let sample;
-  const parser = createCompactAdapter(engine, s => { sample = s; });
+  const parser = createCompactAdapter(engine, {record(s) { sample = s; }});
   for (const text of examples) {
     assert.deepEqual(nodes(parser.parse(text)), nodes(markdown.parse(text)), text);
     assert.equal(sample.unmapped, undefined, text);
@@ -123,7 +123,7 @@ test('Setext headings, link metadata and nested labels cover their exact source 
     '[a *b*](<url> "🙂 title")', '![alt](img.png)', '[](u)', '[x]()',
     '[a][label] and [b][] and [c]', '<a@b.co> and <https://a.test>', '*see [site](u)*'];
   let sample;
-  const parser = createCompactAdapter(engine, s => { sample = s; });
+  const parser = createCompactAdapter(engine, {record(s) { sample = s; }});
   for (const text of examples) {
     assert.deepEqual(nodes(parser.parse(text)), nodes(markdown.parse(text)), text);
     assert.equal(sample.unmapped, undefined, text);
@@ -131,7 +131,7 @@ test('Setext headings, link metadata and nested labels cover their exact source 
 });
 
 test('mixed note retains exact nesting and UTF-16 ranges after editing each construct', () => {
-  const parser = createReuseAdapter(engine, () => {});
+  const parser = createReuseAdapter(engine);
   const language = new Language(defineLanguageFacet(), parser);
   let state = EditorState.create({doc: '# 🙂 Note\n\nFirst line\nsecond *word*.\n\n> - outer\n>   - inner\n\nVisit [site](https://a.test).\n\n```js\nfirst();\nnext();\n```\n\n## After',
     extensions: [reuseTransactions, language]});
@@ -150,7 +150,7 @@ test('mixed note retains exact nesting and UTF-16 ranges after editing each cons
 
 function harness(doc) {
   const samples = [];
-  const parser = createReuseAdapter(engine, sample => samples.push(sample));
+  const parser = createReuseAdapter(engine, {record: sample => samples.push(sample)});
   const language = new Language(defineLanguageFacet(), parser);
   let state = EditorState.create({doc, extensions: [reuseTransactions, language]});
   assert.deepEqual(nodes(syntaxTree(state)), nodes(compact.parse(doc)));
@@ -193,12 +193,53 @@ test('reuses a paragraph through repeated middle edits after a unicode verse', (
   }
 });
 
-test('falls back when a blank-line split and merge change block boundaries', () => {
+test('soft breaks, typing and blank-line edits reuse isolated paragraphs', () => {
+  const h = harness(prefix + 'Alpha bravo *charlie* delta.' + suffix);
+  const pos = prefix.length + 8;
+  h.edit({from: pos, insert: '\n'}, 'paragraph', 'Alpha br\navo *charlie* delta.');
+  h.edit({from: pos + 1, insert: 'é'}, 'paragraph', 'Alpha br\néavo *charlie* delta.');
+  h.edit({from: pos + 1, to: pos + 2}, 'paragraph', 'Alpha br\navo *charlie* delta.');
+  h.edit({from: pos + 1, insert: 'é'}, 'paragraph', 'Alpha br\néavo *charlie* delta.');
+  h.edit({from: pos + 3, insert: 'x'}, 'paragraph', 'Alpha br\néaxvo *charlie* delta.');
+  h.edit({from: pos + 1, insert: '\n'}, 'paragraph', 'Alpha br\n\néaxvo *charlie* delta.');
+  h.edit({from: pos + 4, insert: 'z'}, 'paragraph', 'éazxvo *charlie* delta.');
+  h.edit({from: pos + 1, to: pos + 2}, 'paragraph', 'Alpha br\néazxvo *charlie* delta.');
+  h.edit({from: pos, to: pos + 1}, 'paragraph', 'Alpha bréazxvo *charlie* delta.');
+});
+
+test('replaces both paragraphs on a blank-line split and merge', () => {
   const h = harness(prefix + 'Alpha bravo charlie delta.' + suffix);
   let pos = h.state.doc.toString().indexOf('bravo') + 2;
-  h.edit({from: pos, insert: '\n\n'}, 'full');
+  h.edit({from: pos, insert: '\n\n'}, 'paragraph', 'Alpha br\n\navo charlie delta.');
   pos = h.state.doc.toString().indexOf('\n\n', prefix.length);
-  h.edit({from: pos, to: pos + 2}, 'full');
+  h.edit({from: pos, to: pos + 2}, 'paragraph', 'Alpha bravo charlie delta.');
+});
+
+test('merges paragraphs across packed and balanced tree boundaries', () => {
+  const text = Array.from({length: 1200}, (_, i) => `Line ${i} *with words* here`).join('\n\n');
+  const samples = [];
+  const parser = createReuseAdapter(engine, {balance: true, record: sample => samples.push(sample)});
+  const language = new Language(defineLanguageFacet(), parser);
+  let state = EditorState.create({doc: text, extensions: [reuseTransactions, language]});
+  const root = syntaxTree(state);
+  const pos = root.positions[1] - 2;
+  assert.equal(text.slice(pos, pos + 2), '\n\n');
+  for (let i = 0; i < 6; i++) {
+    const changes = i % 2 ? {from: pos, insert: '\n'} : {from: pos, to: pos + 1};
+    state = state.update({changes}).state;
+    assert.deepEqual(nodes(syntaxTree(state)), nodes(compact.parse(state.doc.toString())));
+    assert.equal(samples.at(-1).path, 'paragraph');
+    assert.ok(samples.at(-1).bytesReparsed < 100);
+  }
+});
+
+test('structural newlines and non-isolated edits use the full parser', () => {
+  for (const tail of ['# Heading', '- item', '```', '---', '> quote', '    code']) {
+    const h = harness(prefix + 'word ' + tail + suffix);
+    h.edit({from: prefix.length + 5, insert: '\n'}, 'full');
+  }
+  const h = harness('# Title\nalpha bravo\nsecond line');
+  h.edit({from: 11, insert: '\n'}, 'full');
 });
 
 test('reparses only the isolated paragraph when adding and removing emphasis', () => {

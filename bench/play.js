@@ -5,7 +5,7 @@ import {defaultHighlightStyle, foldGutter, syntaxHighlighting} from '@codemirror
 import {html} from '@codemirror/lang-html';
 import {markdown} from '@codemirror/lang-markdown';
 import {Dialect} from 'mausmark';
-import {mausmark} from 'codemirror-lang-mausmark';
+import {mausmark} from '../index.js';
 
 export function playground(engine) {
   document.title = 'Mausmark · Live editor';

@@ -1,111 +1,127 @@
 # codemirror-lang-mausmark
 
-Markdown language support for [CodeMirror 6](https://codemirror.net/),
-backed by the [Mausmark](https://www.npmjs.com/package/mausmark) parser.
+Markdown highlighting, folding and editing commands for [CodeMirror
+6](https://codemirror.net/), powered by
+[Mausmark](https://www.npmjs.com/package/mausmark).
 
-It uses the Markdown node names from
-[`@codemirror/lang-markdown`](https://github.com/codemirror/lang-markdown).
-Tools that depend on exact tree structure should check the [limitations](#limitations).
-It does not depend on `@codemirror/lang-markdown` or
-`@codemirror/lang-html`.
+The goal is to keep the editor out of the way. We keep the CPU and
+memory cost of parsing Markdown low so editing stays predictable as
+documents grow.
+
+-   **Less work between edits.** Incremental parsing means changing a
+    word can reparse just one paragraph. Even a structural edit can
+    reuse the syntax tree outside the affected blocks.
+-   **Less parser memory for long notes.** In the default CommonMark
+    mode, Mausmark can open a multi-megabyte note one chunk at a time,
+    reusing the same WebAssembly memory across chunks.
+-   **Custom behaviour in your editor.** Use CodeMirror decorations to
+    add features such as clickable links outside code spans. When the
+    syntax tree already identifies the regions you need, you can change
+    that behaviour without modifying the parser.
 
 ## Install
 
-    npm install codemirror-lang-mausmark mausmark
+    npm install codemirror-lang-mausmark mausmark codemirror
 
-`mausmark`, `@codemirror/state`, `@codemirror/view`,
-`@codemirror/language`, `@lezer/common` and `@lezer/highlight` are peer
-dependencies. npm 7 and later install missing ones automatically.
+The extension requires `mausmark` `^0.7.0` and is tested with 0.7.2.
 
-## Usage
+The example uses `codemirror` for `basicSetup`. If you already have an
+editor, add `mausmark({parser})` to its extensions instead of installing
+another Markdown language.
 
-The example uses the `codemirror` basic setup package (`npm install codemirror`).
+    import {EditorView, basicSetup} from "codemirror";
+    import {createParser} from "mausmark";
+    import {mausmark} from "codemirror-lang-mausmark";
 
-    import {EditorView, basicSetup} from 'codemirror';
-    import {createParser} from 'mausmark';
-    import {mausmark} from 'codemirror-lang-mausmark';
-
-    const parser = await createParser(); // once per application
+    const parser = await createParser();
 
     new EditorView({
-        doc: '# Notes\n\n- first item',
-        extensions: [basicSetup, mausmark({parser})],
-        parent: document.body
+      parent: document.body,
+      doc: "# Notes\n\n- First item",
+      extensions: [basicSetup, mausmark({parser})]
     });
 
-In the browser, Mausmark fetches `mausmark.wasm` relative to its own
-module (`new URL('./mausmark.wasm', import.meta.url)`). Bundlers that
-handle this pattern emit the file automatically; otherwise copy
-`node_modules/mausmark/dist/mausmark.wasm` next to the bundled output.
+Initialize the parser once and share it across editors. In the browser,
+Mausmark requires WebAssembly SIMD and loads `mausmark.wasm` relative to
+its JavaScript module. If your bundler doesn’t emit that asset, copy
+`node_modules/mausmark/dist/mausmark.wasm` next to the bundled module.
+You can also use the extension in an `EditorState` without a view.
 
-The extension also works in an `EditorState` without a view, for example
-in Node.
+## Editing
 
-## Options
+-   **Enter** continues a list or blockquote. On an empty item it
+    removes one level of markup.
+-   **Backspace** immediately after a list or quote marker removes one
+    level.
+-   **Folding** a heading hides its section up to the next heading of
+    the same or higher level. Multiline blocks fold after their first
+    line.
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `parser` | Required | Parser returned by Mausmark's `createParser()`. |
-| `dialect` | `ParseMode.COMMONMARK \| ParseMode.NO_TABLE` | Mausmark parse mode. `Dialect.COMMONMARK` adds tables; `Dialect.MARKDOWN` is Mausmark's own dialect. |
-| `codeLanguages` | None | Array of `LanguageDescription` for fenced code, or a function from info string to `Language`, `LanguageDescription`, or `null`. |
-| `defaultCodeLanguage` | None | Language for code blocks without a matching info string. |
-| `htmlTagLanguage` | None | Language nested in HTML blocks and tags. Without it, HTML is highlighted as a single node. |
-| `addKeymap` | `true` | Bind Enter and Backspace to the commands below. |
+To supply your own keymap, set `addKeymap: false`. The package exports
+`insertNewlineContinueMarkup` and `deleteMarkupBackward` for use before
+the default Enter and Backspace commands. Both return `false` outside
+Markdown, including inside nested languages.
 
-    import {languages} from '@codemirror/language-data';
-    import {html} from '@codemirror/lang-html';
+## Configuration
 
-    mausmark({parser, codeLanguages: languages, htmlTagLanguage: html({matchClosingTags: false})});
+`mausmark({parser, ...options})` returns a CodeMirror `LanguageSupport`.
+Only `parser` is required.
 
-## Commands
+| Option                | Behavior                                                                                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dialect`             | Defaults to `ParseMode.COMMONMARK \| ParseMode.NO_TABLE`. Pass `Dialect.COMMONMARK` for pipe tables or `Dialect.MARKDOWN` for original Markdown.                      |
+| `codeLanguages`       | An array of `LanguageDescription` objects or a function that takes the first word of the fence info string and returns a `Language`, `LanguageDescription` or `null`. |
+| `defaultCodeLanguage` | A `Language` or `LanguageSupport` for code blocks without a matching language.                                                                                        |
+| `htmlTagLanguage`     | A `Language` or `LanguageSupport` for HTML blocks and inline tags. By default HTML has no nested parser.                                                              |
+| `addKeymap`           | Bind the Markdown commands to Enter and Backspace. Defaults to `true`.                                                                                                |
 
--   `insertNewlineContinueMarkup`: on Enter, continues list and
-    blockquote markup on the new line, and removes one level of markup
-    on an empty item.
--   `deleteMarkupBackward`: on Backspace directly after list or
-    blockquote markup, deletes one level of it.
+For example, to highlight fenced code and HTML, install
+`@codemirror/language-data` and `@codemirror/lang-html` and use:
 
-Both return `false` outside Markdown, including inside nested code or
-HTML, so bind them above the default Enter and Backspace commands.
+    import {languages} from "@codemirror/language-data";
+    import {html} from "@codemirror/lang-html";
 
-## Folding
+    mausmark({
+      parser,
+      codeLanguages: languages,
+      htmlTagLanguage: html({matchClosingTags: false})
+    });
 
-Headings fold up to the next heading of the same or higher level. Other
-multi-line blocks (list items, quotes, code, HTML, tables, paragraphs)
-fold from the end of their first line.
+## How much gets reparsed?
 
-## Limitations
+Turning a paragraph into a list can change how neighbouring lines are
+read. In the default mode, the extension expands the range it reparses
+until the surrounding blocks match the existing tree. If it can’t find
+stable boundaries, it reparses the document synchronously.
 
--   The default is strict CommonMark. Mausmark-specific span and custom
-    constructs in `Dialect.MARKDOWN` are not yet mapped to editor nodes.
-    Unsupported inline syntax can remove inline highlighting from the
-    paragraph that contains it, but not from the rest of the document.
--   In the default mode, the tree differs from `@lezer/markdown` in 22
-    of the 652 CommonMark 0.31.2 spec examples, where the two parsers
-    disagree.
--   Most edits reparse the whole document synchronously. Typing inside
-    an isolated single-line paragraph or heading reparses only that
-    block. Splitting a paragraph with Enter still triggers a full parse
-    and can cause a pause in large notes.
--   Use it as the document's outer language. Embedding Mausmark inside
-    another language (disjoint parse ranges) is not supported.
--   Not included from `@codemirror/lang-markdown`: GFM extensions other
-    than tables, HTML tag completion, and pasting URLs as links.
+A long, unbroken block, such as a fenced code sample, can still require
+the entire document in parser memory.
 
-## Feedback
+## Editing longer notes
 
-If editing pauses in one of your notes, [open an issue](https://github.com/mauskin/codemirror-lang-mausmark/issues)
-with the approximate document size, browser, and edit that triggered it.
-A small example with the same behavior is useful if you can share one.
+I’ve replayed the same 100 edits in CodeMirror on generated notes from
+10 kB to 4 MB. On an Apple M3 Pro running macOS WebKit, median time
+spent synchronously processing an edit rose from 3.10 ms to 4.13 ms. In
+separate runs, the median peak memory increase for the page rose
+from 37.2 MiB to 74.9 MiB, including opening the note.
 
-## Development
+These notes contain short paragraphs and headings. Edits that force a
+full parse can take longer. The [benchmark results and
+instructions](https://github.com/mauskin/codemirror-lang-mausmark/tree/main/bench)
+cover the workload, frame timing and memory measurements.
 
-    npm ci
-    npm test
-    npm run test:corpus   # downloads the CommonMark 0.31.2 spec and compares trees with @lezer/markdown
-    npm run bench:editor  # browser benchmarks and playground, see bench/README.md
+## Compatibility
+
+Use the extension as the outer language of the document. It doesn’t
+support disjoint parse ranges. Node names follow
+`@codemirror/lang-markdown`, but tree structure can differ.
+
+Pipe tables are optional. Task lists, strikethrough, HTML tag completion
+and automatic link creation on paste aren’t included. Mausmark brace
+spans and custom blocks have no dedicated editor nodes. Unsupported
+inline syntax can suppress highlighting in the containing paragraph.
 
 ## License
 
-MIT. Portions are adapted from `@codemirror/lang-markdown` and
-`@lezer/markdown`; see [LICENSE](LICENSE).
+[MIT](LICENSE). Includes code adapted from `@codemirror/lang-markdown`
+and `@lezer/markdown`.

@@ -29,7 +29,7 @@ export function mausmark({
   }
   const codeParser = codeLanguages || defaultCode ? findCodeParser(codeLanguages, defaultCode) : null;
 
-  const adapter = createReuseAdapter(parser, null, {dialect, balance: true});
+  const adapter = createReuseAdapter(parser, {dialect, balance: true});
   const wrap = (
     codeParser || htmlParser
     ? nestLanguages(codeParser, htmlParser)

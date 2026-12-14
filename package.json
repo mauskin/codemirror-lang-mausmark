@@ -1,7 +1,7 @@
 {
   "name": "codemirror-lang-mausmark",
-  "version": "0.1.0",
-  "description": "Mausmark Markdown language support for CodeMirror 6",
+  "version": "0.2.0",
+  "description": "Incremental Markdown highlighting, folding and editing commands for CodeMirror 6 using Mausmark",
   "keywords": ["codemirror", "markdown", "commonmark", "mausmark", "wasm", "editor"],
   "author": "Kirill Myshkin",
   "license": "MIT",
@@ -9,12 +9,18 @@
   "repository": {"type": "git", "url": "git+https://github.com/mauskin/codemirror-lang-mausmark.git"},
   "bugs": {"url": "https://github.com/mauskin/codemirror-lang-mausmark/issues"},
   "publishConfig": {"access": "public"},
-  "exports": {".": {"types": "./index.d.ts", "import": "./index.js"}},
-  "files": ["index.js", "index.d.ts", "compact.js", "reuse.js"],
+  "exports": {".": {"types": "./index.d.ts", "import": "./dist/index.js"}},
+  "types": "./index.d.ts",
+  "files": ["dist/index.js", "index.d.ts"],
   "type": "module",
   "sideEffects": false,
   "scripts": {
+    "build": "esbuild index.js --bundle --packages=external --format=esm --drop-labels=bench --outfile=dist/index.js",
+    "prepack": "npm run build",
+    "pretest": "npm run build",
     "bench:editor": "node bench/serve.mjs",
+    "bench:memory": "node bench/webkit-memory.mjs",
+    "bench:response": "node bench/webkit-memory.mjs --response",
     "test": "node --test test/*.test.mjs",
     "test:corpus": "node test/commonmark-corpus.mjs"
   },
@@ -24,7 +30,7 @@
     "@codemirror/view": "^6.0.0",
     "@lezer/common": "^1.2.1",
     "@lezer/highlight": "^1.0.0",
-    "mausmark": "0.7.1"
+    "mausmark": "^0.7.1"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -37,6 +43,6 @@
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
     "esbuild": "^0.28.2",
-    "mausmark": "0.7.1"
+    "mausmark": "0.7.2"
   }
 }

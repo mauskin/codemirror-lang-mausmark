@@ -7,8 +7,9 @@ import {createCompactAdapter} from '../compact.js';
 const examples = process.argv[2] ? JSON.parse(await readFile(process.argv[2], 'utf8')) :
   await (await fetch('https://spec.commonmark.org/0.31.2/spec.json')).json();
 let sample;
-const parser = createCompactAdapter(await createParser(), value => { sample = value; },
-  ParseMode.COMMONMARK | ParseMode.NO_TABLE);
+const parser = createCompactAdapter(await createParser(), {
+  dialect: ParseMode.COMMONMARK | ParseMode.NO_TABLE, record(value) { sample = value; }
+});
 const groups = {match: [], different: [], unmapped: [], invalid: []};
 for (const {example, markdown} of examples) {
   try {

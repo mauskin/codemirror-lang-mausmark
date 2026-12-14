@@ -36,7 +36,7 @@ export async function runScaling(engine, progress) {
     const source = prefix + unit.repeat(count) + 'End.';
     const layouts = [false, true].map(balance => {
       let sample;
-      const parser = createReuseAdapter(engine, result => { sample = result; }, {balance});
+      const parser = createReuseAdapter(engine, {balance, record(result) { sample = result; }});
       const language = new Language(defineLanguageFacet(), parser);
       const state = EditorState.create({doc: source, extensions: [reuseTransactions, language]});
       if (!ensureSyntaxTree(state, source.length, 30000)) throw new Error('Incomplete initial scaling tree.');
